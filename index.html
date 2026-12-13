@@ -211,12 +211,22 @@
   <script>
     var URL_WEB_APP = 'https://script.google.com/macros/s/AKfycbwHbgWMBYRUWl_l96hbL0f50b7N1Bcdy6q3xLveHd3WrZR4QOm0hfeUlETlMNa-GBUB/exec';
 
-    var PERIODOS_BLOCO_TIPOS = [
+    var PERIODOS_PEB2_TIPOS = [
       'MANHÃ',
       'TARDE',
       'NOITE',
       'MANHÃ+INTERMEDIÁRIO',
       'TARDE+INTERMEDIÁRIO'
+    ];
+
+    var PERIODOS_PEB3_TIPOS = [
+      'MANHÃ',
+      'TARDE',
+      'NOITE',
+      'MANHÃ E TARDE',
+      'MANHÃ E NOITE',
+      'TARDE E NOITE',
+      'MANHÃ TARDE E NOITE'
     ];
 
     var DISCIPLINAS_PEB3_CHAVES = {
@@ -248,10 +258,19 @@
         .trim();
     }
 
+    function ehCargoPeb3(cargo) {
+      if (cargo === 'PEB III') return true;
+      return !!DISCIPLINAS_PEB3_CHAVES[limparTexto(cargo)];
+    }
+
     function ehCargoBloco(cargo, modo) {
       if (modo === 'BLOCO') return true;
-      if (cargo === 'PEB II' || cargo === 'PEB III') return true;
-      return !!DISCIPLINAS_PEB3_CHAVES[limparTexto(cargo)];
+      if (cargo === 'PEB II' || ehCargoPeb3(cargo)) return true;
+      return false;
+    }
+
+    function obterListaPeriodosBloco(cargo) {
+      return ehCargoPeb3(cargo) ? PERIODOS_PEB3_TIPOS : PERIODOS_PEB2_TIPOS;
     }
 
     function formatarNumero(num) {
@@ -271,7 +290,7 @@
       return limparTexto(blocoStr).indexOf('residuo') === 0;
     }
 
-    function normalizarTipoPeriodoBloco(valor) {
+    function normalizarTipoPeriodoPeb2(valor) {
       var limpo = limparTexto(valor).replace(/\s*\+\s*/g, '+');
       if (!limpo) return '';
 
@@ -289,20 +308,45 @@
       return String(valor || '').replace(/\s*\+\s*/g, '+').trim().toUpperCase();
     }
 
-    function obterPeriodoUnicoBloco(registro) {
+    function normalizarTipoPeriodoPeb3(valor) {
+      var limpo = limparTexto(valor);
+      if (!limpo) return '';
+
+      var temManha = limpo.indexOf('manha') !== -1;
+      var temTarde = limpo.indexOf('tarde') !== -1;
+      var temNoite = limpo.indexOf('noite') !== -1;
+
+      if (temManha && temTarde && temNoite) return 'MANHÃ TARDE E NOITE';
+      if (temManha && temTarde) return 'MANHÃ E TARDE';
+      if (temManha && temNoite) return 'MANHÃ E NOITE';
+      if (temTarde && temNoite) return 'TARDE E NOITE';
+      if (temManha) return 'MANHÃ';
+      if (temTarde) return 'TARDE';
+      if (temNoite) return 'NOITE';
+
+      return String(valor || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    }
+
+    function normalizarTipoPeriodoBloco(valor, cargo) {
+      return ehCargoPeb3(cargo)
+        ? normalizarTipoPeriodoPeb3(valor)
+        : normalizarTipoPeriodoPeb2(valor);
+    }
+
+    function obterPeriodoUnicoBloco(registro, cargo) {
       if (registro.periodo) {
-        var direto = normalizarTipoPeriodoBloco(registro.periodo);
+        var direto = normalizarTipoPeriodoBloco(registro.periodo, cargo);
         if (direto) return direto;
       }
       if (Array.isArray(registro.periodos)) {
         for (var i = 0; i < registro.periodos.length; i++) {
-          var pArr = normalizarTipoPeriodoBloco(registro.periodos[i]);
+          var pArr = normalizarTipoPeriodoBloco(registro.periodos[i], cargo);
           if (pArr) return pArr;
         }
       }
       if (Array.isArray(registro.turmas)) {
         for (var t = 0; t < registro.turmas.length; t++) {
-          var pTurma = normalizarTipoPeriodoBloco(registro.turmas[t].periodo);
+          var pTurma = normalizarTipoPeriodoBloco(registro.turmas[t].periodo, cargo);
           if (pTurma) return pTurma;
         }
       }
@@ -498,8 +542,9 @@
       var lista = [];
 
       if (isBloco) {
-        for (var pIdx = 0; pIdx < PERIODOS_BLOCO_TIPOS.length; pIdx++) {
-          var tipo = PERIODOS_BLOCO_TIPOS[pIdx];
+        var tiposBloco = obterListaPeriodosBloco(cargoAtivo);
+        for (var pIdx = 0; pIdx < tiposBloco.length; pIdx++) {
+          var tipo = tiposBloco[pIdx];
           mapa[tipo] = true;
           lista.push(tipo);
         }
@@ -643,7 +688,7 @@
     function renderizarCardBloco(item) {
       var cls = item.atribuido ? 'atrib' : 'disp';
       var txt = item.atribuido ? 'Atribuído' : 'Disponível';
-      var periodoUnico = obterPeriodoUnicoBloco(item);
+      var periodoUnico = obterPeriodoUnicoBloco(item, cargoAtivo);
       var periodosTexto = periodoUnico || '-';
       var turmasArr = Array.isArray(item.turmas) ? item.turmas : [];
 
@@ -747,7 +792,7 @@
 
         if (periodoFiltro !== 'TODOS') {
           if (isBloco) {
-            if (obterPeriodoUnicoBloco(r) !== periodoFiltro) continue;
+            if (obterPeriodoUnicoBloco(r, cargoAtivo) !== periodoFiltro) continue;
           } else {
             if (String(r.periodo || '').trim() !== periodoFiltro) continue;
           }
