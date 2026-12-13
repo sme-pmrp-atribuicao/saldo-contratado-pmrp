@@ -78,7 +78,7 @@
       border-radius: 16px; cursor: pointer;
     }
     .btn-pill.ativo { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
-    .box-disciplinas { display: none; }
+    .box-aulas-bloco { display: none; }
     .painel-resumo {
       background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
       padding: 10px 12px; margin-bottom: 12px;
@@ -100,7 +100,7 @@
       gap: 8px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9;
     }
     .escola { font-size: 15px; font-weight: bold; color: #1e293b; }
-    .subtitulo-bloco { font-size: 12px; font-weight: bold; color: #1a365d; margin-top: 2px; }
+    .subtitulo-bloco { font-size: 13px; font-weight: bold; color: #1a365d; margin-top: 2px; }
     .tag {
       font-size: 11px; font-weight: bold; padding: 4px 8px;
       border-radius: 4px; text-transform: uppercase; white-space: nowrap; flex-shrink: 0;
@@ -111,7 +111,6 @@
     .dado-label { font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: bold; }
     .dado-valor { font-size: 14px; font-weight: bold; color: #1e293b; }
     .dado-aulas { font-size: 16px; font-weight: bold; color: #1a365d; }
-    .col-2 { grid-column: span 2; }
     .lista-turmas-bloco {
       margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0;
       display: flex; flex-direction: column; gap: 8px;
@@ -175,13 +174,13 @@
         </div>
 
         <div class="grupo-filtro-extra">
-          <span class="label-extra">Período</span>
+          <span class="label-extra" id="labelPeriodo">PERÍODO</span>
           <div class="lista-pills" id="listaPeriodo"></div>
         </div>
 
-        <div class="grupo-filtro-extra box-disciplinas" id="boxDisc">
-          <span class="label-extra">Disciplina</span>
-          <div class="lista-pills" id="listaDisc"></div>
+        <div class="grupo-filtro-extra box-aulas-bloco" id="boxAulasBloco">
+          <span class="label-extra">QUANTIDADE DE AULAS DO BLOCO</span>
+          <div class="lista-pills" id="listaAulasBloco"></div>
         </div>
       </div>
 
@@ -206,16 +205,146 @@
   <script>
     var URL_WEB_APP = 'https://script.google.com/macros/s/AKfycbwHbgWMBYRUWl_l96hbL0f50b7N1Bcdy6q3xLveHd3WrZR4QOm0hfeUlETlMNa-GBUB/exec';
 
+    var PERIODOS_PEB2_ORDEM = [
+      'MANHÃ',
+      'TARDE',
+      'NOITE',
+      'INTERMEDIÁRIO',
+      'MANHÃ + INTERMEDIÁRIO',
+      'TARDE + INTERMEDIÁRIO',
+      'MANHÃ + TARDE',
+      'TARDE + NOITE',
+      'MANHÃ + NOITE'
+    ];
+
     var cargoAtivo = '';
     var modoAtual = 'TURMA';
     var registros = [];
     var carregandoAtual = false;
     var statusFiltro = 'TODOS';
     var periodoFiltro = 'TODOS';
-    var discFiltro = 'TODAS';
+    var aulasBlocoFiltro = 'TODAS';
 
     function formatarNumero(num) {
       return Number(num || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+    }
+
+    function limparTexto(t) {
+      return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function escaparHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function normalizarPeriodoPeb2(periodoStr) {
+      var limpo = limparTexto(periodoStr).trim();
+      if (!limpo) return '';
+
+      var temIntervalo1 = limpo.indexOf('intervalo 1') !== -1 || limpo.indexOf('intervalo1') !== -1;
+      var temIntermediario = limpo.indexOf('intermediario') !== -1;
+      var temManha = limpo.indexOf('manha') !== -1;
+      var temTarde = limpo.indexOf('tarde') !== -1;
+      var temNoite = limpo.indexOf('noite') !== -1;
+
+      if (temIntermediario && temManha) return 'MANHÃ + INTERMEDIÁRIO';
+      if (temIntermediario && temTarde) return 'TARDE + INTERMEDIÁRIO';
+      if (temIntermediario) return 'INTERMEDIÁRIO';
+
+      if (temIntervalo1 && temManha) return 'INTERMEDIÁRIO';
+      if (temIntervalo1 && temTarde) return 'INTERMEDIÁRIO';
+      if (temIntervalo1) return 'INTERMEDIÁRIO';
+
+      var partes = [];
+      if (temManha) partes.push('MANHÃ');
+      if (temTarde) partes.push('TARDE');
+      if (temNoite) partes.push('NOITE');
+
+      if (partes.length > 0) {
+        return partes.join(' + ');
+      }
+
+      return String(periodoStr || '').trim().toUpperCase();
+    }
+
+    function obterCombinacoesPeriodoPeb2(registro) {
+      var rawList = [];
+      if (Array.isArray(registro.turmas)) {
+        for (var i = 0; i < registro.turmas.length; i++) {
+          if (registro.turmas[i].periodo) rawList.push(registro.turmas[i].periodo);
+        }
+      }
+      if (rawList.length === 0 && Array.isArray(registro.periodos)) {
+        rawList = registro.periodos;
+      }
+      if (rawList.length === 0 && registro.periodo) {
+        rawList = [registro.periodo];
+      }
+
+      var baseSet = {};
+      var temIntervalo1Manha = false;
+      var temIntervalo1Tarde = false;
+
+      for (var k = 0; k < rawList.length; k++) {
+        var norm = normalizarPeriodoPeb2(rawList[k]);
+        if (!norm) continue;
+
+        var limpoRaw = limparTexto(rawList[k]);
+        if ((limpoRaw.indexOf('intervalo 1') !== -1 || limpoRaw.indexOf('intervalo1') !== -1)) {
+          if (limpoRaw.indexOf('manha') !== -1) temIntervalo1Manha = true;
+          if (limpoRaw.indexOf('tarde') !== -1) temIntervalo1Tarde = true;
+        }
+
+        var pedacos = norm.split(' + ');
+        for (var p = 0; p < pedacos.length; p++) {
+          baseSet[pedacos[p]] = true;
+        }
+      }
+
+      var combinacoes = [];
+      var keys = Object.keys(baseSet);
+
+      if (temIntervalo1Manha && combinacoes.indexOf('MANHÃ + INTERMEDIÁRIO') === -1) {
+        combinacoes.push('MANHÃ + INTERMEDIÁRIO');
+      }
+      if (temIntervalo1Tarde && combinacoes.indexOf('TARDE + INTERMEDIÁRIO') === -1) {
+        combinacoes.push('TARDE + INTERMEDIÁRIO');
+      }
+
+      if (keys.indexOf('MANHÃ') !== -1 && keys.indexOf('INTERMEDIÁRIO') !== -1 && combinacoes.indexOf('MANHÃ + INTERMEDIÁRIO') === -1) {
+        combinacoes.push('MANHÃ + INTERMEDIÁRIO');
+      }
+      if (keys.indexOf('TARDE') !== -1 && keys.indexOf('INTERMEDIÁRIO') !== -1 && combinacoes.indexOf('TARDE + INTERMEDIÁRIO') === -1) {
+        combinacoes.push('TARDE + INTERMEDIÁRIO');
+      }
+      if (keys.indexOf('MANHÃ') !== -1 && keys.indexOf('TARDE') !== -1 && combinacoes.indexOf('MANHÃ + TARDE') === -1) {
+        combinacoes.push('MANHÃ + TARDE');
+      }
+      if (keys.indexOf('TARDE') !== -1 && keys.indexOf('NOITE') !== -1 && combinacoes.indexOf('TARDE + NOITE') === -1) {
+        combinacoes.push('TARDE + NOITE');
+      }
+      if (keys.indexOf('MANHÃ') !== -1 && keys.indexOf('NOITE') !== -1 && combinacoes.indexOf('MANHÃ + NOITE') === -1) {
+        combinacoes.push('MANHÃ + NOITE');
+      }
+
+      for (var m = 0; m < keys.length; m++) {
+        if (combinacoes.indexOf(keys[m]) === -1) {
+          combinacoes.push(keys[m]);
+        }
+      }
+
+      return combinacoes;
+    }
+
+    function obterAulasBlocoValor(item) {
+      var base = (item.aulasBloco !== undefined && item.aulasBloco !== null && item.aulasBloco !== '')
+        ? item.aulasBloco
+        : item.aulas;
+      return String(base || '').trim();
     }
 
     function renderizarBotoesCargos(listaCargos) {
@@ -277,17 +406,19 @@
 
     function abrirCargo(cargo) {
       cargoAtivo = cargo;
-      modoAtual = (cargo === 'PEB II') ? 'BLOCO' : 'TURMA';
+      var isPeb2 = (cargo === 'PEB II');
+      modoAtual = isPeb2 ? 'BLOCO' : 'TURMA';
       carregandoAtual = false;
 
       document.getElementById('nomeCargo').textContent = cargo;
       document.getElementById('tela1').style.display = 'none';
       document.getElementById('tela2').style.display = 'block';
-      document.getElementById('boxDisc').style.display = (cargo === 'PEB II') ? 'block' : 'none';
+      document.getElementById('labelPeriodo').textContent = isPeb2 ? 'PERÍODO(S)' : 'PERÍODO';
+      document.getElementById('boxAulasBloco').style.display = isPeb2 ? 'block' : 'none';
 
       resetarVariaveisFiltro();
       document.getElementById('listaPeriodo').innerHTML = '';
-      document.getElementById('listaDisc').innerHTML = '';
+      document.getElementById('listaAulasBloco').innerHTML = '';
       document.getElementById('contagem').textContent = '';
       document.getElementById('totalDisp').textContent = '0';
       document.getElementById('totalAtrib').textContent = '0';
@@ -301,7 +432,7 @@
       document.getElementById('buscaEscola').value = '';
       statusFiltro = 'TODOS';
       periodoFiltro = 'TODOS';
-      discFiltro = 'TODAS';
+      aulasBlocoFiltro = 'TODAS';
       document.getElementById('fTodos').className = 'btn-filtro ativo';
       document.getElementById('fDisp').className = 'btn-filtro';
       document.getElementById('fAtrib').className = 'btn-filtro';
@@ -310,7 +441,7 @@
     function limparFiltros() {
       resetarVariaveisFiltro();
       criarBotoesPeriodo();
-      if (cargoAtivo === 'PEB II') criarBotoesDisciplina();
+      if (cargoAtivo === 'PEB II') criarBotoesAulasBloco();
       filtrar();
     }
 
@@ -356,10 +487,11 @@
             throw new Error(dados && dados.erro ? dados.erro : 'Resposta inválida do servidor.');
           }
 
-          modoAtual = dados.modo || ((cargoConsulta === 'PEB II') ? 'BLOCO' : 'TURMA');
+          var isPeb2 = (cargoConsulta === 'PEB II');
+          modoAtual = isPeb2 ? 'BLOCO' : (dados.modo || 'TURMA');
           registros = Array.isArray(dados.registros) ? dados.registros : [];
           criarBotoesPeriodo();
-          if (cargoAtivo === 'PEB II') criarBotoesDisciplina();
+          if (isPeb2) criarBotoesAulasBloco();
           filtrar();
         })
         .catch(function(err) {
@@ -377,49 +509,27 @@
         });
     }
 
-    function escaparHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function extrairPeriodosRegistro(r) {
-      if (Array.isArray(r.periodos) && r.periodos.length > 0) return r.periodos;
-      if (Array.isArray(r.turmas)) {
-        var arr = [];
-        for (var i = 0; i < r.turmas.length; i++) {
-          var p = r.turmas[i].periodo;
-          if (p && arr.indexOf(p) === -1) arr.push(p);
-        }
-        return arr;
-      }
-      return r.periodo ? [r.periodo] : [];
-    }
-
-    function extrairDisciplinasRegistro(r) {
-      if (Array.isArray(r.disciplinas) && r.disciplinas.length > 0) return r.disciplinas;
-      if (Array.isArray(r.turmas)) {
-        var arr = [];
-        for (var i = 0; i < r.turmas.length; i++) {
-          var d = r.turmas[i].disciplina;
-          if (d && arr.indexOf(d) === -1) arr.push(d);
-        }
-        return arr;
-      }
-      return r.disciplina ? [r.disciplina] : [];
-    }
-
     function criarBotoesPeriodo() {
       var box = document.getElementById('listaPeriodo');
+      var isPeb2 = (cargoAtivo === 'PEB II');
       var mapa = {};
       var lista = [];
 
+      if (isPeb2) {
+        for (var pIdx = 0; pIdx < PERIODOS_PEB2_ORDEM.length; pIdx++) {
+          var padrao = PERIODOS_PEB2_ORDEM[pIdx];
+          mapa[padrao] = true;
+          lista.push(padrao);
+        }
+      }
+
       for (var i = 0; i < registros.length; i++) {
-        var ps = extrairPeriodosRegistro(registros[i]);
-        for (var k = 0; k < ps.length; k++) {
-          var p = ps[k];
+        var itensPeriodo = isPeb2
+          ? obterCombinacoesPeriodoPeb2(registros[i])
+          : (registros[i].periodo ? [registros[i].periodo] : []);
+
+        for (var k = 0; k < itensPeriodo.length; k++) {
+          var p = itensPeriodo[k];
           if (p && !mapa[p]) {
             mapa[p] = true;
             lista.push(p);
@@ -427,7 +537,10 @@
         }
       }
 
-      lista.sort();
+      if (!isPeb2) {
+        lista.sort();
+      }
+
       if (periodoFiltro !== 'TODOS' && !mapa[periodoFiltro]) periodoFiltro = 'TODOS';
 
       box.innerHTML = '';
@@ -456,48 +569,51 @@
       filtrar();
     }
 
-    function criarBotoesDisciplina() {
-      var box = document.getElementById('listaDisc');
+    function criarBotoesAulasBloco() {
+      var box = document.getElementById('listaAulasBloco');
       var mapa = {};
       var lista = [];
 
       for (var i = 0; i < registros.length; i++) {
-        var ds = extrairDisciplinasRegistro(registros[i]);
-        for (var k = 0; k < ds.length; k++) {
-          var d = ds[k];
-          if (d && !mapa[d]) {
-            mapa[d] = true;
-            lista.push(d);
-          }
+        var qtdStr = obterAulasBlocoValor(registros[i]);
+        if (qtdStr !== '' && !mapa[qtdStr]) {
+          mapa[qtdStr] = true;
+          lista.push(qtdStr);
         }
       }
 
-      lista.sort();
-      if (discFiltro !== 'TODAS' && !mapa[discFiltro]) discFiltro = 'TODAS';
+      lista.sort(function(a, b) {
+        var na = parseFloat(String(a).replace(',', '.'));
+        var nb = parseFloat(String(b).replace(',', '.'));
+        if (!isNaN(na) && !isNaN(nb)) return na - nb;
+        return String(a).localeCompare(String(b));
+      });
+
+      if (aulasBlocoFiltro !== 'TODAS' && !mapa[aulasBlocoFiltro]) aulasBlocoFiltro = 'TODAS';
 
       box.innerHTML = '';
       var btnTodas = document.createElement('button');
       btnTodas.type = 'button';
-      btnTodas.className = 'btn-pill' + (discFiltro === 'TODAS' ? ' ativo' : '');
+      btnTodas.className = 'btn-pill' + (aulasBlocoFiltro === 'TODAS' ? ' ativo' : '');
       btnTodas.textContent = 'Todas';
-      btnTodas.onclick = function() { setDisc('TODAS'); };
+      btnTodas.onclick = function() { setAulasBloco('TODAS'); };
       box.appendChild(btnTodas);
 
       for (var j = 0; j < lista.length; j++) {
-        (function(valDisc) {
+        (function(valQtd) {
           var btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'btn-pill' + (discFiltro === valDisc ? ' ativo' : '');
-          btn.textContent = valDisc;
-          btn.onclick = function() { setDisc(valDisc); };
+          btn.className = 'btn-pill' + (aulasBlocoFiltro === valQtd ? ' ativo' : '');
+          btn.textContent = valQtd + ' aula(s)';
+          btn.onclick = function() { setAulasBloco(valQtd); };
           box.appendChild(btn);
         })(lista[j]);
       }
     }
 
-    function setDisc(d) {
-      discFiltro = d;
-      criarBotoesDisciplina();
+    function setAulasBloco(qtd) {
+      aulasBlocoFiltro = qtd;
+      criarBotoesAulasBloco();
       filtrar();
     }
 
@@ -509,15 +625,13 @@
       filtrar();
     }
 
-    function limparTexto(t) {
-      return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    }
-
     function renderizarCardBloco(item) {
       var cls = item.atribuido ? 'atrib' : 'disp';
       var txt = item.atribuido ? 'Atribuído' : 'Disponível';
-      var periodosTexto = Array.isArray(item.periodos) && item.periodos.length ? item.periodos.join(' • ') : (item.periodo || '-');
-      var disciplinasTexto = Array.isArray(item.disciplinas) && item.disciplinas.length ? item.disciplinas.join(' • ') : (item.disciplina || '-');
+      var combinacoes = obterCombinacoesPeriodoPeb2(item);
+      var periodosTexto = combinacoes.length > 0
+        ? combinacoes.join(' • ')
+        : (Array.isArray(item.periodos) && item.periodos.length ? item.periodos.join(' • ') : (item.periodo || '-'));
       var turmasArr = Array.isArray(item.turmas) ? item.turmas : [];
 
       var turmasHtml = '';
@@ -545,24 +659,22 @@
           '<div class="card-topo">' +
             '<div>' +
               '<div class="escola">' + escaparHtml(item.escola || '-') + '</div>' +
-              '<div class="subtitulo-bloco">Bloco ' + escaparHtml(item.bloco || '-') + ' (' + turmasArr.length + ' turma(s))</div>' +
+              '<div class="subtitulo-bloco">' + escaparHtml(item.bloco || '-') + '</div>' +
             '</div>' +
             '<span class="tag ' + cls + '">' + txt + '</span>' +
           '</div>' +
           '<div class="card-dados">' +
-            '<div><div class="dado-label">Aulas do Bloco</div><div class="dado-aulas">' + escaparHtml(item.aulasBloco !== undefined ? item.aulasBloco : item.aulas) + '</div></div>' +
-            '<div><div class="dado-label">Período</div><div class="dado-valor">' + escaparHtml(periodosTexto) + '</div></div>' +
-            '<div class="col-2"><div class="dado-label">Disciplinas do Bloco</div><div class="dado-valor">' + escaparHtml(disciplinasTexto) + '</div></div>' +
+            '<div><div class="dado-label">Aulas do Bloco</div><div class="dado-aulas">' + escaparHtml(obterAulasBlocoValor(item)) + '</div></div>' +
+            '<div><div class="dado-label">PERÍODO(S)</div><div class="dado-valor">' + escaparHtml(periodosTexto) + '</div></div>' +
           '</div>' +
           '<div class="lista-turmas-bloco">' + turmasHtml + '</div>' +
         '</div>'
       );
     }
 
-    function renderizarCardTurma(item, isPeb2) {
+    function renderizarCardTurma(item) {
       var cls = item.atribuido ? 'atrib' : 'disp';
       var txt = item.atribuido ? 'Atribuído' : 'Disponível';
-      var discHtml = isPeb2 ? '<div class="col-2"><div class="dado-label">Disciplina</div><div class="dado-valor">' + escaparHtml(item.disciplina || '-') + '</div></div>' : '';
 
       return (
         '<div class="card ' + cls + '">' +
@@ -573,7 +685,6 @@
           '<div class="card-dados">' +
             '<div><div class="dado-label">Ano / Turma</div><div class="dado-valor">' + escaparHtml(item.ano || '-') + (item.turma ? ' • ' + escaparHtml(item.turma) : '') + '</div></div>' +
             '<div><div class="dado-label">Período</div><div class="dado-valor">' + escaparHtml(item.periodo || '-') + '</div></div>' +
-            discHtml +
             '<div><div class="dado-label">Situação</div><div class="dado-valor">' + escaparHtml(item.situacao || '-') + '</div></div>' +
             '<div><div class="dado-label">Aulas</div><div class="dado-aulas">' + escaparHtml(item.aulas) + '</div></div>' +
           '</div>' +
@@ -583,7 +694,7 @@
 
     function filtrar() {
       var busca = limparTexto(document.getElementById('buscaEscola').value.trim());
-      var isBloco = (modoAtual === 'BLOCO' || cargoAtivo === 'PEB II');
+      var isBloco = (cargoAtivo === 'PEB II' || modoAtual === 'BLOCO');
       var lista = [];
       var somaDisp = 0;
       var somaAtrib = 0;
@@ -594,19 +705,35 @@
         if (statusFiltro === 'ATRIB' && !r.atribuido) continue;
 
         if (periodoFiltro !== 'TODOS') {
-          var ps = extrairPeriodosRegistro(r);
-          if (ps.indexOf(periodoFiltro) === -1) continue;
+          if (isBloco) {
+            var combs = obterCombinacoesPeriodoPeb2(r);
+            var correspondePeriodo = false;
+
+            if (combs.indexOf(periodoFiltro) !== -1) {
+              correspondePeriodo = true;
+            } else if (periodoFiltro.indexOf(' + ') === -1) {
+              for (var cIdx = 0; cIdx < combs.length; cIdx++) {
+                if (combs[cIdx].split(' + ').indexOf(periodoFiltro) !== -1) {
+                  correspondePeriodo = true;
+                  break;
+                }
+              }
+            }
+
+            if (!correspondePeriodo) continue;
+          } else {
+            if (r.periodo !== periodoFiltro) continue;
+          }
         }
 
-        if (isBloco && discFiltro !== 'TODAS') {
-          var ds = extrairDisciplinasRegistro(r);
-          if (ds.indexOf(discFiltro) === -1) continue;
+        if (isBloco && aulasBlocoFiltro !== 'TODAS') {
+          if (obterAulasBlocoValor(r) !== aulasBlocoFiltro) continue;
         }
 
         if (busca && limparTexto(r.escola).indexOf(busca) === -1) continue;
 
         lista.push(r);
-        var baseAulas = isBloco && r.aulasBloco !== undefined ? r.aulasBloco : r.aulas;
+        var baseAulas = isBloco ? obterAulasBlocoValor(r) : r.aulas;
         var qtd = parseFloat(String(baseAulas).replace(',', '.'));
         if (!isNaN(qtd)) {
           if (r.atribuido) somaAtrib += qtd;
@@ -630,7 +757,7 @@
         if (isBloco || item.tipoCard === 'BLOCO') {
           html += renderizarCardBloco(item);
         } else {
-          html += renderizarCardTurma(item, false);
+          html += renderizarCardTurma(item);
         }
       }
 
