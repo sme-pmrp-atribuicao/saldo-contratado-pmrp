@@ -354,6 +354,7 @@
     function abrirCargo(cargo) {
       cargoAtivo = cargo;
       var isPeb2 = (cargo === 'PEB II');
+      var usaFiltroSituacao = (cargo === 'PEB I');
       modoAtual = isPeb2 ? 'BLOCO' : 'TURMA';
       carregandoAtual = false;
 
@@ -361,7 +362,7 @@
       document.getElementById('tela1').style.display = 'none';
       document.getElementById('tela2').style.display = 'block';
       document.getElementById('labelPeriodo').textContent = isPeb2 ? 'PERÍODO(S)' : 'PERÍODO';
-      document.getElementById('boxSituacaoTurma').style.display = isPeb2 ? 'none' : 'block';
+      document.getElementById('boxSituacaoTurma').style.display = usaFiltroSituacao ? 'block' : 'none';
       document.getElementById('boxAulasBloco').style.display = isPeb2 ? 'block' : 'none';
       document.getElementById('labelTotalDisp').textContent = isPeb2 ? 'Aulas Disponíveis' : 'Disponíveis';
       document.getElementById('labelTotalAtrib').textContent = isPeb2 ? 'Aulas Atribuídas' : 'Atribuídas';
@@ -394,7 +395,7 @@
     function limparFiltros() {
       resetarVariaveisFiltro();
       criarBotoesPeriodo();
-      if (cargoAtivo !== 'PEB II') criarBotoesSituacao();
+      if (cargoAtivo === 'PEB I') criarBotoesSituacao();
       if (cargoAtivo === 'PEB II') criarBotoesAulasBloco();
       filtrar();
     }
@@ -449,7 +450,7 @@
             : brutos;
 
           criarBotoesPeriodo();
-          if (!isPeb2) criarBotoesSituacao();
+          if (cargoConsulta === 'PEB I') criarBotoesSituacao();
           if (isPeb2) criarBotoesAulasBloco();
           filtrar();
         })
@@ -665,10 +666,14 @@
     function renderizarCardTurma(item) {
       var cls = item.atribuido ? 'atrib' : 'disp';
       var txt = item.atribuido ? 'Atribuído' : 'Disponível';
+      var isPeb1 = (cargoAtivo === 'PEB I');
       var isAee = (cargoAtivo === 'AEE');
 
       var camposHtml = '';
-      if (item.ano) {
+      if (isPeb1 && (item.ano || item.turma)) {
+        var anoTurmaStr = (item.ano || '-') + (item.turma ? ' • ' + item.turma : '');
+        camposHtml += '<div><div class="dado-label">Ano Escolar / Turma</div><div class="dado-valor">' + escaparHtml(anoTurmaStr) + '</div></div>';
+      } else if (item.ano) {
         camposHtml += '<div><div class="dado-label">Ano Escolar</div><div class="dado-valor">' + escaparHtml(item.ano) + '</div></div>';
       }
       if (item.periodo) {
@@ -713,7 +718,7 @@
           }
         }
 
-        if (!isBloco && situacaoFiltro !== 'TODAS') {
+        if (cargoAtivo === 'PEB I' && situacaoFiltro !== 'TODAS') {
           if (String(r.situacao || '').trim() !== situacaoFiltro) continue;
         }
 
