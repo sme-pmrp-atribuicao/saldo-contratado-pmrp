@@ -204,7 +204,7 @@
   </div>
 
   <script>
-    var URL_WEB_APP = 'https://script.google.com/macros/s/AKfycbx_J-dD8rjfWZFAwzXsjO3vW4GHXCnJVWBfTDzfxo5qHMmslmM10yhBjsBZ141s8Zoe/exec';
+    var URL_WEB_APP = 'https://script.google.com/macros/s/AKfycbwHbgWMBYRUWl_l96hbL0f50b7N1Bcdy6q3xLveHd3WrZR4QOm0hfeUlETlMNa-GBUB/exec';
 
     var cargoAtivo = '';
     var modoAtual = 'TURMA';
@@ -277,13 +277,13 @@
 
     function abrirCargo(cargo) {
       cargoAtivo = cargo;
-      modoAtual = (cargo === 'PEB 2') ? 'BLOCO' : 'TURMA';
+      modoAtual = (cargo === 'PEB II') ? 'BLOCO' : 'TURMA';
       carregandoAtual = false;
 
       document.getElementById('nomeCargo').textContent = cargo;
       document.getElementById('tela1').style.display = 'none';
       document.getElementById('tela2').style.display = 'block';
-      document.getElementById('boxDisc').style.display = (cargo === 'PEB 2') ? 'block' : 'none';
+      document.getElementById('boxDisc').style.display = (cargo === 'PEB II') ? 'block' : 'none';
 
       resetarVariaveisFiltro();
       document.getElementById('listaPeriodo').innerHTML = '';
@@ -310,7 +310,7 @@
     function limparFiltros() {
       resetarVariaveisFiltro();
       criarBotoesPeriodo();
-      if (cargoAtivo === 'PEB 2') criarBotoesDisciplina();
+      if (cargoAtivo === 'PEB II') criarBotoesDisciplina();
       filtrar();
     }
 
@@ -356,10 +356,10 @@
             throw new Error(dados && dados.erro ? dados.erro : 'Resposta inválida do servidor.');
           }
 
-          modoAtual = dados.modo || ((cargoConsulta === 'PEB 2') ? 'BLOCO' : 'TURMA');
+          modoAtual = dados.modo || ((cargoConsulta === 'PEB II') ? 'BLOCO' : 'TURMA');
           registros = Array.isArray(dados.registros) ? dados.registros : [];
           criarBotoesPeriodo();
-          if (cargoAtivo === 'PEB 2') criarBotoesDisciplina();
+          if (cargoAtivo === 'PEB II') criarBotoesDisciplina();
           filtrar();
         })
         .catch(function(err) {
@@ -583,7 +583,7 @@
 
     function filtrar() {
       var busca = limparTexto(document.getElementById('buscaEscola').value.trim());
-      var isBloco = (modoAtual === 'BLOCO' || cargoAtivo === 'PEB 2');
+      var isBloco = (modoAtual === 'BLOCO' || cargoAtivo === 'PEB II');
       var lista = [];
       var somaDisp = 0;
       var somaAtrib = 0;
