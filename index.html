@@ -205,13 +205,12 @@
   <script>
     var URL_WEB_APP = 'https://script.google.com/macros/s/AKfycbwHbgWMBYRUWl_l96hbL0f50b7N1Bcdy6q3xLveHd3WrZR4QOm0hfeUlETlMNa-GBUB/exec';
 
-    var PERIODOS_PEB2_FILTRO = [
+    var PERIODOS_PEB2_TIPOS = [
       'MANHÃ',
       'TARDE',
       'NOITE',
-      'INTERMEDIÁRIO',
-      'MANHÃ + INTERMEDIÁRIO',
-      'TARDE + INTERMEDIÁRIO'
+      'MANHÃ+INTERMEDIÁRIO',
+      'TARDE+INTERMEDIÁRIO'
     ];
 
     var cargoAtivo = '';
@@ -240,131 +239,45 @@
 
     function blocoComecaComResiduo(blocoStr) {
       if (!blocoStr) return false;
-      var limpo = limparTexto(blocoStr).trim();
-      return limpo.indexOf('residuo') === 0;
+      return limparTexto(blocoStr).trim().indexOf('residuo') === 0;
     }
 
-    function interpretarLinhaPeriodoPeb2(periodoStr) {
-      var limpo = limparTexto(periodoStr).trim();
-      if (!limpo) return { rotulo: '', isIntermediario: false, turnosBase: [] };
+    function normalizarTipoPeriodoPeb2(valor) {
+      var limpo = limparTexto(valor).replace(/\s*\+\s*/g, '+').trim();
+      if (!limpo) return '';
 
-      var temIntervalo1 = limpo.indexOf('intervalo 1') !== -1 || limpo.indexOf('intervalo1') !== -1;
-      var temIntermediario = limpo.indexOf('intermediario') !== -1;
+      var temInter = limpo.indexOf('intermediario') !== -1 || limpo.indexOf('intervalo 1') !== -1 || limpo.indexOf('intervalo1') !== -1;
       var temManha = limpo.indexOf('manha') !== -1;
       var temTarde = limpo.indexOf('tarde') !== -1;
       var temNoite = limpo.indexOf('noite') !== -1;
 
-      var turnosBase = [];
-      if (temManha) turnosBase.push('MANHÃ');
-      if (temTarde) turnosBase.push('TARDE');
-      if (temNoite) turnosBase.push('NOITE');
+      if (temInter && temManha) return 'MANHÃ+INTERMEDIÁRIO';
+      if (temInter && temTarde) return 'TARDE+INTERMEDIÁRIO';
+      if (temManha && !temInter) return 'MANHÃ';
+      if (temTarde && !temInter) return 'TARDE';
+      if (temNoite && !temInter) return 'NOITE';
 
-      if (temIntermediario || temIntervalo1) {
-        if (temManha && !temTarde && !temNoite) {
-          return { rotulo: 'MANHÃ + INTERMEDIÁRIO', isIntermediario: true, turnosBase: ['MANHÃ'] };
-        }
-        if (temTarde && !temManha && !temNoite) {
-          return { rotulo: 'TARDE + INTERMEDIÁRIO', isIntermediario: true, turnosBase: ['TARDE'] };
-        }
-        return { rotulo: 'INTERMEDIÁRIO', isIntermediario: true, turnosBase: turnosBase };
-      }
-
-      if (turnosBase.length === 1) {
-        return { rotulo: turnosBase[0], isIntermediario: false, turnosBase: turnosBase };
-      }
-
-      if (turnosBase.length > 1) {
-        return { rotulo: turnosBase.join(' + '), isIntermediario: false, turnosBase: turnosBase };
-      }
-
-      return { rotulo: String(periodoStr || '').trim().toUpperCase(), isIntermediario: false, turnosBase: [] };
+      return String(valor || '').replace(/\s*\+\s*/g, '+').trim().toUpperCase();
     }
 
-    function obterPeriodosExibicaoPeb2(registro) {
-      var rawList = [];
+    function obterPeriodoUnicoPeb2(registro) {
+      if (registro.periodo) {
+        var direto = normalizarTipoPeriodoPeb2(registro.periodo);
+        if (direto) return direto;
+      }
+      if (Array.isArray(registro.periodos)) {
+        for (var i = 0; i < registro.periodos.length; i++) {
+          var pArr = normalizarTipoPeriodoPeb2(registro.periodos[i]);
+          if (pArr) return pArr;
+        }
+      }
       if (Array.isArray(registro.turmas)) {
-        for (var i = 0; i < registro.turmas.length; i++) {
-          if (registro.turmas[i].periodo) rawList.push(registro.turmas[i].periodo);
+        for (var t = 0; t < registro.turmas.length; t++) {
+          var pTurma = normalizarTipoPeriodoPeb2(registro.turmas[t].periodo);
+          if (pTurma) return pTurma;
         }
       }
-      if (rawList.length === 0 && Array.isArray(registro.periodos)) {
-        rawList = registro.periodos;
-      }
-      if (rawList.length === 0 && registro.periodo) {
-        rawList = [registro.periodo];
-      }
-
-      var rotulosBrutos = [];
-      var temIntermediario = false;
-      var turnosComIntermediario = {};
-      var turnosSemIntermediario = {};
-      var outrosRotulos = [];
-
-      for (var k = 0; k < rawList.length; k++) {
-        var info = interpretarLinhaPeriodoPeb2(rawList[k]);
-        if (!info.rotulo) continue;
-        if (rotulosBrutos.indexOf(info.rotulo) === -1) {
-          rotulosBrutos.push(info.rotulo);
-        }
-
-        if (info.isIntermediario) {
-          temIntermediario = true;
-          for (var t1 = 0; t1 < info.turnosBase.length; t1++) {
-            turnosComIntermediario[info.turnosBase[t1]] = true;
-          }
-        } else if (info.turnosBase.length === 1) {
-          turnosSemIntermediario[info.turnosBase[0]] = true;
-        } else if (info.rotulo !== 'INTERMEDIÁRIO') {
-          if (outrosRotulos.indexOf(info.rotulo) === -1) {
-            outrosRotulos.push(info.rotulo);
-          }
-        }
-      }
-
-      if (rotulosBrutos.length === 0) return [];
-      if (rotulosBrutos.length === 1) return [rotulosBrutos[0]];
-
-      var resultado = [];
-
-      if (temIntermediario) {
-        var combinados = [];
-        var listaInter = Object.keys(turnosComIntermediario);
-        var listaSimples = Object.keys(turnosSemIntermediario);
-
-        for (var a = 0; a < listaInter.length; a++) {
-          var combInter = listaInter[a] + ' + INTERMEDIÁRIO';
-          if (combinados.indexOf(combInter) === -1) combinados.push(combInter);
-        }
-
-        for (var b = 0; b < listaSimples.length; b++) {
-          var turnoSimples = listaSimples[b];
-          var combSimples = turnoSimples + ' + INTERMEDIÁRIO';
-          if (combinados.indexOf(combSimples) === -1 && (turnoSimples === 'MANHÃ' || turnoSimples === 'TARDE')) {
-            combinados.push(combSimples);
-          }
-        }
-
-        if (combinados.length > 0) {
-          for (var c = 0; c < combinados.length; c++) {
-            if (resultado.indexOf(combinados[c]) === -1) resultado.push(combinados[c]);
-          }
-          for (var s = 0; s < listaSimples.length; s++) {
-            if (resultado.indexOf(listaSimples[s]) === -1) resultado.push(listaSimples[s]);
-          }
-          for (var o = 0; o < outrosRotulos.length; o++) {
-            if (resultado.indexOf(outrosRotulos[o]) === -1) resultado.push(outrosRotulos[o]);
-          }
-          return resultado;
-        }
-
-        if (resultado.indexOf('INTERMEDIÁRIO') === -1) resultado.push('INTERMEDIÁRIO');
-      }
-
-      for (var x = 0; x < rotulosBrutos.length; x++) {
-        if (resultado.indexOf(rotulosBrutos[x]) === -1) resultado.push(rotulosBrutos[x]);
-      }
-
-      return resultado;
+      return '';
     }
 
     function obterAulasBlocoValor(item) {
@@ -547,10 +460,10 @@
       var lista = [];
 
       if (isPeb2) {
-        for (var pIdx = 0; pIdx < PERIODOS_PEB2_FILTRO.length; pIdx++) {
-          var padrao = PERIODOS_PEB2_FILTRO[pIdx];
-          mapa[padrao] = true;
-          lista.push(padrao);
+        for (var pIdx = 0; pIdx < PERIODOS_PEB2_TIPOS.length; pIdx++) {
+          var tipo = PERIODOS_PEB2_TIPOS[pIdx];
+          mapa[tipo] = true;
+          lista.push(tipo);
         }
       } else {
         for (var i = 0; i < registros.length; i++) {
@@ -650,8 +563,8 @@
     function renderizarCardBloco(item) {
       var cls = item.atribuido ? 'atrib' : 'disp';
       var txt = item.atribuido ? 'Atribuído' : 'Disponível';
-      var exibicaoPeriodos = obterPeriodosExibicaoPeb2(item);
-      var periodosTexto = exibicaoPeriodos.length > 0 ? exibicaoPeriodos.join(' • ') : '-';
+      var periodoUnico = obterPeriodoUnicoPeb2(item);
+      var periodosTexto = periodoUnico || '-';
       var turmasArr = Array.isArray(item.turmas) ? item.turmas : [];
 
       var turmasHtml = '';
@@ -727,21 +640,7 @@
 
         if (periodoFiltro !== 'TODOS') {
           if (isBloco) {
-            var rotulosBloco = obterPeriodosExibicaoPeb2(r);
-            var correspondePeriodo = false;
-
-            if (rotulosBloco.indexOf(periodoFiltro) !== -1) {
-              correspondePeriodo = true;
-            } else if (periodoFiltro.indexOf(' + ') === -1) {
-              for (var rIdx = 0; rIdx < rotulosBloco.length; rIdx++) {
-                if (rotulosBloco[rIdx].split(' + ').indexOf(periodoFiltro) !== -1) {
-                  correspondePeriodo = true;
-                  break;
-                }
-              }
-            }
-
-            if (!correspondePeriodo) continue;
+            if (obterPeriodoUnicoPeb2(r) !== periodoFiltro) continue;
           } else {
             if (r.periodo !== periodoFiltro) continue;
           }
