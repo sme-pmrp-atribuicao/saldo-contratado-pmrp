@@ -229,17 +229,6 @@
       'MANHÃ TARDE E NOITE'
     ];
 
-    var DISCIPLINAS_PEB3_CHAVES = {
-      'arte': true,
-      'ciencias': true,
-      'educacao fisica': true,
-      'geografia': true,
-      'historia': true,
-      'lingua inglesa': true,
-      'lingua portuguesa': true,
-      'matematica': true
-    };
-
     var cargoAtivo = '';
     var modoAtual = 'TURMA';
     var registros = [];
@@ -259,14 +248,15 @@
     }
 
     function ehCargoPeb3(cargo) {
-      if (cargo === 'PEB III') return true;
-      return !!DISCIPLINAS_PEB3_CHAVES[limparTexto(cargo)];
+      var c = limparTexto(cargo);
+      if (!c) return false;
+      return c !== 'peb i' && c !== 'peb 1' && c !== 'aee' && c !== 'peb ii' && c !== 'peb 2';
     }
 
     function ehCargoBloco(cargo, modo) {
       if (modo === 'BLOCO') return true;
-      if (cargo === 'PEB II' || ehCargoPeb3(cargo)) return true;
-      return false;
+      var c = limparTexto(cargo);
+      return c === 'peb ii' || c === 'peb 2' || ehCargoPeb3(cargo);
     }
 
     function obterListaPeriodosBloco(cargo) {
@@ -308,49 +298,84 @@
       return String(valor || '').replace(/\s*\+\s*/g, '+').trim().toUpperCase();
     }
 
+    function detectarTurnosEmTexto(texto) {
+      var limpo = ' ' + limparTexto(texto).replace(/[^a-z0-9]+/g, ' ') + ' ';
+      var turnos = { manha: false, tarde: false, noite: false };
+
+      if (limpo.indexOf(' manha ') !== -1 || /(^| )m( |$)/.test(limpo)) turnos.manha = true;
+      if (limpo.indexOf(' tarde ') !== -1 || /(^| )t( |$)/.test(limpo)) turnos.tarde = true;
+      if (limpo.indexOf(' noite ') !== -1 || /(^| )n( |$)/.test(limpo)) turnos.noite = true;
+
+      return turnos;
+    }
+
+    function montarRotuloPeb3PorTurnos(turnos) {
+      var m = !!turnos.manha;
+      var t = !!turnos.tarde;
+      var n = !!turnos.noite;
+
+      if (m && t && n) return 'MANHÃ TARDE E NOITE';
+      if (m && t) return 'MANHÃ E TARDE';
+      if (m && n) return 'MANHÃ E NOITE';
+      if (t && n) return 'TARDE E NOITE';
+      if (m) return 'MANHÃ';
+      if (t) return 'TARDE';
+      if (n) return 'NOITE';
+      return '';
+    }
+
     function normalizarTipoPeriodoPeb3(valor) {
-      var limpo = limparTexto(valor);
-      if (!limpo) return '';
-
-      var temManha = limpo.indexOf('manha') !== -1;
-      var temTarde = limpo.indexOf('tarde') !== -1;
-      var temNoite = limpo.indexOf('noite') !== -1;
-
-      if (temManha && temTarde && temNoite) return 'MANHÃ TARDE E NOITE';
-      if (temManha && temTarde) return 'MANHÃ E TARDE';
-      if (temManha && temNoite) return 'MANHÃ E NOITE';
-      if (temTarde && temNoite) return 'TARDE E NOITE';
-      if (temManha) return 'MANHÃ';
-      if (temTarde) return 'TARDE';
-      if (temNoite) return 'NOITE';
-
+      var turnos = detectarTurnosEmTexto(valor);
+      var rotulo = montarRotuloPeb3PorTurnos(turnos);
+      if (rotulo) return rotulo;
       return String(valor || '').replace(/\s+/g, ' ').trim().toUpperCase();
     }
 
-    function normalizarTipoPeriodoBloco(valor, cargo) {
-      return ehCargoPeb3(cargo)
-        ? normalizarTipoPeriodoPeb3(valor)
-        : normalizarTipoPeriodoPeb2(valor);
-    }
-
     function obterPeriodoUnicoBloco(registro, cargo) {
-      if (registro.periodo) {
-        var direto = normalizarTipoPeriodoBloco(registro.periodo, cargo);
-        if (direto) return direto;
-      }
-      if (Array.isArray(registro.periodos)) {
-        for (var i = 0; i < registro.periodos.length; i++) {
-          var pArr = normalizarTipoPeriodoBloco(registro.periodos[i], cargo);
-          if (pArr) return pArr;
+      if (!ehCargoPeb3(cargo)) {
+        if (registro.periodo) {
+          var direto2 = normalizarTipoPeriodoPeb2(registro.periodo);
+          if (direto2) return direto2;
         }
+        if (Array.isArray(registro.periodos)) {
+          for (var i2 = 0; i2 < registro.periodos.length; i2++) {
+            var pArr2 = normalizarTipoPeriodoPeb2(registro.periodos[i2]);
+            if (pArr2) return pArr2;
+          }
+        }
+        if (Array.isArray(registro.turmas)) {
+          for (var t2 = 0; t2 < registro.turmas.length; t2++) {
+            var pTurma2 = normalizarTipoPeriodoPeb2(registro.turmas[t2].periodo);
+            if (pTurma2) return pTurma2;
+          }
+        }
+        return '';
+      }
+
+      var combinado = { manha: false, tarde: false, noite: false };
+      var fontes = [];
+
+      if (registro.periodo) fontes.push(registro.periodo);
+      if (Array.isArray(registro.periodos)) {
+        for (var i = 0; i < registro.periodos.length; i++) fontes.push(registro.periodos[i]);
       }
       if (Array.isArray(registro.turmas)) {
         for (var t = 0; t < registro.turmas.length; t++) {
-          var pTurma = normalizarTipoPeriodoBloco(registro.turmas[t].periodo, cargo);
-          if (pTurma) return pTurma;
+          if (registro.turmas[t] && registro.turmas[t].periodo) fontes.push(registro.turmas[t].periodo);
         }
       }
-      return '';
+
+      for (var f = 0; f < fontes.length; f++) {
+        var det = detectarTurnosEmTexto(fontes[f]);
+        if (det.manha) combinado.manha = true;
+        if (det.tarde) combinado.tarde = true;
+        if (det.noite) combinado.noite = true;
+      }
+
+      var rotuloFinal = montarRotuloPeb3PorTurnos(combinado);
+      if (rotuloFinal) return rotuloFinal;
+
+      return fontes.length ? String(fontes[0]).replace(/\s+/g, ' ').trim().toUpperCase() : '';
     }
 
     function obterAulasBlocoValor(item) {
@@ -420,7 +445,7 @@
     function abrirCargo(cargo) {
       cargoAtivo = cargo;
       var isBloco = ehCargoBloco(cargo, '');
-      var usaFiltroSituacao = (cargo === 'PEB I');
+      var usaFiltroSituacao = (limparTexto(cargo) === 'peb i' || limparTexto(cargo) === 'peb 1');
       modoAtual = isBloco ? 'BLOCO' : 'TURMA';
       carregandoAtual = false;
 
@@ -461,7 +486,7 @@
     function limparFiltros() {
       resetarVariaveisFiltro();
       criarBotoesPeriodo();
-      if (cargoAtivo === 'PEB I') criarBotoesSituacao();
+      if (limparTexto(cargoAtivo) === 'peb i' || limparTexto(cargoAtivo) === 'peb 1') criarBotoesSituacao();
       if (ehCargoBloco(cargoAtivo, modoAtual)) criarBotoesAulasBloco();
       filtrar();
     }
@@ -516,7 +541,7 @@
             : brutos;
 
           criarBotoesPeriodo();
-          if (cargoConsulta === 'PEB I') criarBotoesSituacao();
+          if (limparTexto(cargoConsulta) === 'peb i' || limparTexto(cargoConsulta) === 'peb 1') criarBotoesSituacao();
           if (isBloco) criarBotoesAulasBloco();
           filtrar();
         })
@@ -739,8 +764,8 @@
     function renderizarCardTurma(item) {
       var cls = item.atribuido ? 'atrib' : 'disp';
       var txt = item.atribuido ? 'Atribuído' : 'Disponível';
-      var isPeb1 = (cargoAtivo === 'PEB I');
-      var isAee = (cargoAtivo === 'AEE');
+      var isPeb1 = (limparTexto(cargoAtivo) === 'peb i' || limparTexto(cargoAtivo) === 'peb 1');
+      var isAee = (limparTexto(cargoAtivo) === 'aee');
 
       var anoLimpo = String(item.ano || '').trim();
       var turmaLimpa = String(item.turma || '').trim();
@@ -798,7 +823,7 @@
           }
         }
 
-        if (cargoAtivo === 'PEB I' && situacaoFiltro !== 'TODAS') {
+        if ((limparTexto(cargoAtivo) === 'peb i' || limparTexto(cargoAtivo) === 'peb 1') && situacaoFiltro !== 'TODAS') {
           if (String(r.situacao || '').trim() !== situacaoFiltro) continue;
         }
 
