@@ -669,12 +669,19 @@
       var isPeb1 = (cargoAtivo === 'PEB I');
       var isAee = (cargoAtivo === 'AEE');
 
+      var anoLimpo = String(item.ano || '').trim();
+      var turmaLimpa = String(item.turma || '').trim();
+
       var camposHtml = '';
-      if (isPeb1 && (item.ano || item.turma)) {
-        var anoTurmaStr = (item.ano || '-') + (item.turma ? ' • ' + item.turma : '');
-        camposHtml += '<div><div class="dado-label">Ano Escolar / Turma</div><div class="dado-valor">' + escaparHtml(anoTurmaStr) + '</div></div>';
-      } else if (item.ano) {
-        camposHtml += '<div><div class="dado-label">Ano Escolar</div><div class="dado-valor">' + escaparHtml(item.ano) + '</div></div>';
+      if (isPeb1) {
+        var textoAnoTurma = (anoLimpo && turmaLimpa)
+          ? (anoLimpo + ' • ' + turmaLimpa)
+          : (anoLimpo || turmaLimpa);
+        if (textoAnoTurma) {
+          camposHtml += '<div><div class="dado-label">Ano Escolar / Turma</div><div class="dado-valor">' + escaparHtml(textoAnoTurma) + '</div></div>';
+        }
+      } else if (anoLimpo) {
+        camposHtml += '<div><div class="dado-label">Ano Escolar</div><div class="dado-valor">' + escaparHtml(anoLimpo) + '</div></div>';
       }
       if (item.periodo) {
         camposHtml += '<div><div class="dado-label">Período</div><div class="dado-valor">' + escaparHtml(item.periodo) + '</div></div>';
