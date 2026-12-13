@@ -79,12 +79,13 @@
     }
     .btn-pill.ativo { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
     .box-aulas-bloco { display: none; }
+    .box-situacao-turma { display: none; }
     .painel-resumo {
       background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
       padding: 10px 12px; margin-bottom: 12px;
     }
     .contagem { font-size: 13px; font-weight: bold; color: #475569; }
-    .totais-aulas { display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .totais-aulas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
     .total-box { border-radius: 6px; padding: 8px 10px; font-size: 12px; font-weight: bold; }
     .total-box.disp { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .total-box.atrib { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
@@ -178,6 +179,11 @@
           <div class="lista-pills" id="listaPeriodo"></div>
         </div>
 
+        <div class="grupo-filtro-extra box-situacao-turma" id="boxSituacaoTurma">
+          <span class="label-extra">SITUAÇÃO</span>
+          <div class="lista-pills" id="listaSituacaoTurma"></div>
+        </div>
+
         <div class="grupo-filtro-extra box-aulas-bloco" id="boxAulasBloco">
           <span class="label-extra">QUANTIDADE DE AULAS DO BLOCO</span>
           <div class="lista-pills" id="listaAulasBloco"></div>
@@ -188,11 +194,11 @@
         <div class="contagem" id="contagem"></div>
         <div class="totais-aulas" id="painelTotaisAulas">
           <div class="total-box disp">
-            <span>Aulas Disponíveis</span>
+            <span id="labelTotalDisp">Aulas Disponíveis</span>
             <span class="total-num" id="totalDisp">0</span>
           </div>
           <div class="total-box atrib">
-            <span>Aulas Atribuídas</span>
+            <span id="labelTotalAtrib">Aulas Atribuídas</span>
             <span class="total-num" id="totalAtrib">0</span>
           </div>
         </div>
@@ -219,6 +225,7 @@
     var carregandoAtual = false;
     var statusFiltro = 'TODOS';
     var periodoFiltro = 'TODOS';
+    var situacaoFiltro = 'TODAS';
     var aulasBlocoFiltro = 'TODAS';
 
     function formatarNumero(num) {
@@ -354,11 +361,15 @@
       document.getElementById('tela1').style.display = 'none';
       document.getElementById('tela2').style.display = 'block';
       document.getElementById('labelPeriodo').textContent = isPeb2 ? 'PERÍODO(S)' : 'PERÍODO';
+      document.getElementById('boxSituacaoTurma').style.display = isPeb2 ? 'none' : 'block';
       document.getElementById('boxAulasBloco').style.display = isPeb2 ? 'block' : 'none';
-      document.getElementById('painelTotaisAulas').style.display = isPeb2 ? 'grid' : 'none';
+      document.getElementById('labelTotalDisp').textContent = isPeb2 ? 'Aulas Disponíveis' : 'Disponíveis';
+      document.getElementById('labelTotalAtrib').textContent = isPeb2 ? 'Aulas Atribuídas' : 'Atribuídas';
+      document.getElementById('painelTotaisAulas').style.display = 'grid';
 
       resetarVariaveisFiltro();
       document.getElementById('listaPeriodo').innerHTML = '';
+      document.getElementById('listaSituacaoTurma').innerHTML = '';
       document.getElementById('listaAulasBloco').innerHTML = '';
       document.getElementById('contagem').textContent = '';
       document.getElementById('totalDisp').textContent = '0';
@@ -373,6 +384,7 @@
       document.getElementById('buscaEscola').value = '';
       statusFiltro = 'TODOS';
       periodoFiltro = 'TODOS';
+      situacaoFiltro = 'TODAS';
       aulasBlocoFiltro = 'TODAS';
       document.getElementById('fTodos').className = 'btn-filtro ativo';
       document.getElementById('fDisp').className = 'btn-filtro';
@@ -382,6 +394,7 @@
     function limparFiltros() {
       resetarVariaveisFiltro();
       criarBotoesPeriodo();
+      if (cargoAtivo !== 'PEB II') criarBotoesSituacao();
       if (cargoAtivo === 'PEB II') criarBotoesAulasBloco();
       filtrar();
     }
@@ -436,6 +449,7 @@
             : brutos;
 
           criarBotoesPeriodo();
+          if (!isPeb2) criarBotoesSituacao();
           if (isPeb2) criarBotoesAulasBloco();
           filtrar();
         })
@@ -502,6 +516,48 @@
     function setPeriodo(p) {
       periodoFiltro = p;
       criarBotoesPeriodo();
+      filtrar();
+    }
+
+    function criarBotoesSituacao() {
+      var box = document.getElementById('listaSituacaoTurma');
+      var mapa = {};
+      var lista = [];
+
+      for (var i = 0; i < registros.length; i++) {
+        var sit = String(registros[i].situacao || '').trim();
+        if (sit && !mapa[sit]) {
+          mapa[sit] = true;
+          lista.push(sit);
+        }
+      }
+
+      lista.sort();
+      if (situacaoFiltro !== 'TODAS' && !mapa[situacaoFiltro]) situacaoFiltro = 'TODAS';
+
+      box.innerHTML = '';
+      var btnTodas = document.createElement('button');
+      btnTodas.type = 'button';
+      btnTodas.className = 'btn-pill' + (situacaoFiltro === 'TODAS' ? ' ativo' : '');
+      btnTodas.textContent = 'Todas';
+      btnTodas.onclick = function() { setSituacao('TODAS'); };
+      box.appendChild(btnTodas);
+
+      for (var j = 0; j < lista.length; j++) {
+        (function(valSit) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-pill' + (situacaoFiltro === valSit ? ' ativo' : '');
+          btn.textContent = valSit;
+          btn.onclick = function() { setSituacao(valSit); };
+          box.appendChild(btn);
+        })(lista[j]);
+      }
+    }
+
+    function setSituacao(sit) {
+      situacaoFiltro = sit;
+      criarBotoesSituacao();
       filtrar();
     }
 
@@ -657,6 +713,10 @@
           }
         }
 
+        if (!isBloco && situacaoFiltro !== 'TODAS') {
+          if (String(r.situacao || '').trim() !== situacaoFiltro) continue;
+        }
+
         if (isBloco && aulasBlocoFiltro !== 'TODAS') {
           if (obterAulasBlocoValor(r) !== aulasBlocoFiltro) continue;
         }
@@ -671,6 +731,9 @@
             if (r.atribuido) somaAtrib += qtd;
             else somaDisp += qtd;
           }
+        } else {
+          if (r.atribuido) somaAtrib += 1;
+          else somaDisp += 1;
         }
       }
 
