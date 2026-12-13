@@ -143,7 +143,7 @@
 
   <div class="container">
     <div id="tela1">
-      <div class="titulo">SELECIONE O CARGO</div>
+      <div class="titulo">SELECIONE O CARGO / DISCIPLINA</div>
       <div class="grid-cargos" id="gridCargos">
         <div class="aviso" style="grid-column: 1 / -1;">Carregando opções...</div>
       </div>
@@ -211,13 +211,24 @@
   <script>
     var URL_WEB_APP = 'https://script.google.com/macros/s/AKfycbwHbgWMBYRUWl_l96hbL0f50b7N1Bcdy6q3xLveHd3WrZR4QOm0hfeUlETlMNa-GBUB/exec';
 
-    var PERIODOS_PEB2_TIPOS = [
+    var PERIODOS_BLOCO_TIPOS = [
       'MANHÃ',
       'TARDE',
       'NOITE',
       'MANHÃ+INTERMEDIÁRIO',
       'TARDE+INTERMEDIÁRIO'
     ];
+
+    var DISCIPLINAS_PEB3_CHAVES = {
+      'arte': true,
+      'ciencias': true,
+      'educacao fisica': true,
+      'geografia': true,
+      'historia': true,
+      'lingua inglesa': true,
+      'lingua portuguesa': true,
+      'matematica': true
+    };
 
     var cargoAtivo = '';
     var modoAtual = 'TURMA';
@@ -228,12 +239,23 @@
     var situacaoFiltro = 'TODAS';
     var aulasBlocoFiltro = 'TODAS';
 
-    function formatarNumero(num) {
-      return Number(num || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+    function limparTexto(t) {
+      return String(t || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
     }
 
-    function limparTexto(t) {
-      return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    function ehCargoBloco(cargo, modo) {
+      if (modo === 'BLOCO') return true;
+      if (cargo === 'PEB II' || cargo === 'PEB III') return true;
+      return !!DISCIPLINAS_PEB3_CHAVES[limparTexto(cargo)];
+    }
+
+    function formatarNumero(num) {
+      return Number(num || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
     }
 
     function escaparHtml(str) {
@@ -246,11 +268,11 @@
 
     function blocoComecaComResiduo(blocoStr) {
       if (!blocoStr) return false;
-      return limparTexto(blocoStr).trim().indexOf('residuo') === 0;
+      return limparTexto(blocoStr).indexOf('residuo') === 0;
     }
 
-    function normalizarTipoPeriodoPeb2(valor) {
-      var limpo = limparTexto(valor).replace(/\s*\+\s*/g, '+').trim();
+    function normalizarTipoPeriodoBloco(valor) {
+      var limpo = limparTexto(valor).replace(/\s*\+\s*/g, '+');
       if (!limpo) return '';
 
       var temInter = limpo.indexOf('intermediario') !== -1 || limpo.indexOf('intervalo 1') !== -1 || limpo.indexOf('intervalo1') !== -1;
@@ -267,20 +289,20 @@
       return String(valor || '').replace(/\s*\+\s*/g, '+').trim().toUpperCase();
     }
 
-    function obterPeriodoUnicoPeb2(registro) {
+    function obterPeriodoUnicoBloco(registro) {
       if (registro.periodo) {
-        var direto = normalizarTipoPeriodoPeb2(registro.periodo);
+        var direto = normalizarTipoPeriodoBloco(registro.periodo);
         if (direto) return direto;
       }
       if (Array.isArray(registro.periodos)) {
         for (var i = 0; i < registro.periodos.length; i++) {
-          var pArr = normalizarTipoPeriodoPeb2(registro.periodos[i]);
+          var pArr = normalizarTipoPeriodoBloco(registro.periodos[i]);
           if (pArr) return pArr;
         }
       }
       if (Array.isArray(registro.turmas)) {
         for (var t = 0; t < registro.turmas.length; t++) {
-          var pTurma = normalizarTipoPeriodoPeb2(registro.turmas[t].periodo);
+          var pTurma = normalizarTipoPeriodoBloco(registro.turmas[t].periodo);
           if (pTurma) return pTurma;
         }
       }
@@ -353,19 +375,19 @@
 
     function abrirCargo(cargo) {
       cargoAtivo = cargo;
-      var isPeb2 = (cargo === 'PEB II');
+      var isBloco = ehCargoBloco(cargo, '');
       var usaFiltroSituacao = (cargo === 'PEB I');
-      modoAtual = isPeb2 ? 'BLOCO' : 'TURMA';
+      modoAtual = isBloco ? 'BLOCO' : 'TURMA';
       carregandoAtual = false;
 
       document.getElementById('nomeCargo').textContent = cargo;
       document.getElementById('tela1').style.display = 'none';
       document.getElementById('tela2').style.display = 'block';
-      document.getElementById('labelPeriodo').textContent = isPeb2 ? 'PERÍODO(S)' : 'PERÍODO';
+      document.getElementById('labelPeriodo').textContent = isBloco ? 'PERÍODO(S)' : 'PERÍODO';
       document.getElementById('boxSituacaoTurma').style.display = usaFiltroSituacao ? 'block' : 'none';
-      document.getElementById('boxAulasBloco').style.display = isPeb2 ? 'block' : 'none';
-      document.getElementById('labelTotalDisp').textContent = isPeb2 ? 'Aulas Disponíveis' : 'Disponíveis';
-      document.getElementById('labelTotalAtrib').textContent = isPeb2 ? 'Aulas Atribuídas' : 'Atribuídas';
+      document.getElementById('boxAulasBloco').style.display = isBloco ? 'block' : 'none';
+      document.getElementById('labelTotalDisp').textContent = isBloco ? 'Aulas Disponíveis' : 'Disponíveis';
+      document.getElementById('labelTotalAtrib').textContent = isBloco ? 'Aulas Atribuídas' : 'Atribuídas';
       document.getElementById('painelTotaisAulas').style.display = 'grid';
 
       resetarVariaveisFiltro();
@@ -396,7 +418,7 @@
       resetarVariaveisFiltro();
       criarBotoesPeriodo();
       if (cargoAtivo === 'PEB I') criarBotoesSituacao();
-      if (cargoAtivo === 'PEB II') criarBotoesAulasBloco();
+      if (ehCargoBloco(cargoAtivo, modoAtual)) criarBotoesAulasBloco();
       filtrar();
     }
 
@@ -442,16 +464,16 @@
             throw new Error(dados && dados.erro ? dados.erro : 'Resposta inválida do servidor.');
           }
 
-          var isPeb2 = (cargoConsulta === 'PEB II');
-          modoAtual = isPeb2 ? 'BLOCO' : (dados.modo || 'TURMA');
+          var isBloco = ehCargoBloco(cargoConsulta, dados.modo);
+          modoAtual = isBloco ? 'BLOCO' : (dados.modo || 'TURMA');
           var brutos = Array.isArray(dados.registros) ? dados.registros : [];
-          registros = isPeb2
+          registros = isBloco
             ? brutos.filter(function(item) { return !blocoComecaComResiduo(item && item.bloco); })
             : brutos;
 
           criarBotoesPeriodo();
           if (cargoConsulta === 'PEB I') criarBotoesSituacao();
-          if (isPeb2) criarBotoesAulasBloco();
+          if (isBloco) criarBotoesAulasBloco();
           filtrar();
         })
         .catch(function(err) {
@@ -471,13 +493,13 @@
 
     function criarBotoesPeriodo() {
       var box = document.getElementById('listaPeriodo');
-      var isPeb2 = (cargoAtivo === 'PEB II');
+      var isBloco = ehCargoBloco(cargoAtivo, modoAtual);
       var mapa = {};
       var lista = [];
 
-      if (isPeb2) {
-        for (var pIdx = 0; pIdx < PERIODOS_PEB2_TIPOS.length; pIdx++) {
-          var tipo = PERIODOS_PEB2_TIPOS[pIdx];
+      if (isBloco) {
+        for (var pIdx = 0; pIdx < PERIODOS_BLOCO_TIPOS.length; pIdx++) {
+          var tipo = PERIODOS_BLOCO_TIPOS[pIdx];
           mapa[tipo] = true;
           lista.push(tipo);
         }
@@ -621,7 +643,7 @@
     function renderizarCardBloco(item) {
       var cls = item.atribuido ? 'atrib' : 'disp';
       var txt = item.atribuido ? 'Atribuído' : 'Disponível';
-      var periodoUnico = obterPeriodoUnicoPeb2(item);
+      var periodoUnico = obterPeriodoUnicoBloco(item);
       var periodosTexto = periodoUnico || '-';
       var turmasArr = Array.isArray(item.turmas) ? item.turmas : [];
 
@@ -630,6 +652,7 @@
         var tr = turmasArr[t];
         var anoTurma = escaparHtml(tr.ano || '-') + (tr.turma ? ' • ' + escaparHtml(tr.turma) : '');
         var partesMeta = [];
+        if (tr.escola) partesMeta.push('Escola: ' + escaparHtml(tr.escola));
         if (tr.periodo) partesMeta.push('Período: ' + escaparHtml(tr.periodo));
         if (tr.disciplina) partesMeta.push('Disciplina: ' + escaparHtml(tr.disciplina));
         if (tr.situacao) partesMeta.push('Situação: ' + escaparHtml(tr.situacao));
@@ -645,12 +668,17 @@
           '</div>';
       }
 
+      var infoExtraBloco = [];
+      if (item.disciplina) infoExtraBloco.push('Disciplina: ' + escaparHtml(item.disciplina));
+      if (item.distancia) infoExtraBloco.push('Distância: ' + escaparHtml(item.distancia));
+
       return (
         '<div class="card ' + cls + '">' +
           '<div class="card-topo">' +
             '<div>' +
               '<div class="escola">' + escaparHtml(item.escola || '-') + '</div>' +
               '<div class="subtitulo-bloco">' + escaparHtml(item.bloco || '-') + '</div>' +
+              (infoExtraBloco.length ? '<div class="turma-detalhes" style="margin-top:3px;">' + infoExtraBloco.join(' • ') + '</div>' : '') +
             '</div>' +
             '<span class="tag ' + cls + '">' + txt + '</span>' +
           '</div>' +
@@ -706,7 +734,7 @@
 
     function filtrar() {
       var busca = limparTexto(document.getElementById('buscaEscola').value.trim());
-      var isBloco = (cargoAtivo === 'PEB II' || modoAtual === 'BLOCO');
+      var isBloco = ehCargoBloco(cargoAtivo, modoAtual);
       var lista = [];
       var somaDisp = 0;
       var somaAtrib = 0;
@@ -719,7 +747,7 @@
 
         if (periodoFiltro !== 'TODOS') {
           if (isBloco) {
-            if (obterPeriodoUnicoPeb2(r) !== periodoFiltro) continue;
+            if (obterPeriodoUnicoBloco(r) !== periodoFiltro) continue;
           } else {
             if (String(r.periodo || '').trim() !== periodoFiltro) continue;
           }
